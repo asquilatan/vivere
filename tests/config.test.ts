@@ -254,6 +254,56 @@ describe("validateConfig", () => {
       }),
     ).toThrow(ConfigValidationError);
   });
+
+  it("rejects nested/overlapping domains across different buckets", () => {
+    const base = cloneDefault();
+    const bucket = base.buckets[0]!;
+
+    // Child before parent across buckets.
+    expect(() =>
+      validateConfig({
+        ...base,
+        buckets: [
+          { ...bucket, id: "a", domains: ["a.example.com"] },
+          { ...bucket, id: "b", domains: ["example.com"] },
+        ],
+      }),
+    ).toThrow(ConfigValidationError);
+
+    // Parent before child across buckets.
+    expect(() =>
+      validateConfig({
+        ...base,
+        buckets: [
+          { ...bucket, id: "a", domains: ["example.com"] },
+          { ...bucket, id: "b", domains: ["a.example.com"] },
+        ],
+      }),
+    ).toThrow(ConfigValidationError);
+
+    // Deep descendant overlap is also rejected.
+    expect(() =>
+      validateConfig({
+        ...base,
+        buckets: [
+          { ...bucket, id: "a", domains: ["api.example.com"] },
+          { ...bucket, id: "b", domains: ["v2.api.example.com"] },
+        ],
+      }),
+    ).toThrow(ConfigValidationError);
+
+    // Sibling subdomains and suffix traps (`notexample.com` vs
+    // `example.com`) are label-boundary safe and not overlaps.
+    expect(() =>
+      validateConfig({
+        ...base,
+        buckets: [
+          { ...bucket, id: "a", domains: ["a.example.com", "notexample.com"] },
+          { ...bucket, id: "b", domains: ["b.example.com", "notexample.org"] },
+        ],
+      }),
+    ).not.toThrow();
+  });
 });
 
 describe("getWeekWindow", () => {

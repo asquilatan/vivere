@@ -211,6 +211,76 @@ describe("evaluateQuotaCheck (pure accounting)", () => {
     expect(serializeBucketState(prev)).toBe(prevSnapshot);
   });
 
+  it("does not rewind lastSeenMs or double-bill on out-of-order/rollback timestamps", () => {
+    const first = evaluateQuotaCheck(null, SOCIAL, "laptop", T0, TIMEZONE);
+    expect(first.state.usedMs).toBe(TAIL_MS);
+
+    // Clock rolls back 60s: must be a no-op, keeping lastSeen at T0.
+    const rolledBackAt = T0 - 60_000;
+    const rolledBack = evaluateQuotaCheck(
+      first.state,
+      SOCIAL,
+      "laptop",
+      rolledBackAt,
+      TIMEZONE,
+    );
+    expect(rolledBack.allowed).toBe(true);
+    expect(rolledBack.resetApplied).toBe(false);
+    expect(rolledBack.stateChanged).toBe(false);
+    expect(rolledBack.state.usedMs).toBe(TAIL_MS);
+    expect(rolledBack.state.sessions.laptop?.lastSeenMs).toBe(T0);
+
+    // Next in-order request only bills its real forward interval (+10s), not
+    // a re-billed gap caused by a rewound lastSeenMs.
+    const nextAt = T0 + 10_000;
+    const next = evaluateQuotaCheck(
+      rolledBack.state,
+      SOCIAL,
+      "laptop",
+      nextAt,
+      TIMEZONE,
+    );
+    expect(next.allowed).toBe(true);
+    expect(next.stateChanged).toBe(true);
+    expect(next.state.usedMs).toBe(TAIL_MS + 10_000);
+    expect(next.state.sessions.laptop?.lastSeenMs).toBe(nextAt);
+
+    // Repeated identical timestamp is also a no-op.
+    const same = evaluateQuotaCheck(
+      next.state,
+      SOCIAL,
+      "laptop",
+      nextAt,
+      TIMEZONE,
+    );
+    expect(same.stateChanged).toBe(false);
+    expect(same.state.usedMs).toBe(TAIL_MS + 10_000);
+    expect(same.state.sessions.laptop?.lastSeenMs).toBe(nextAt);
+
+    // An out-of-order timestamp after a long forward gap must not rewind
+    // lastSeen or start a spurious new session.
+    const later = evaluateQuotaCheck(
+      next.state,
+      SOCIAL,
+      "laptop",
+      nextAt + GAP_MS + 1,
+      TIMEZONE,
+    );
+    expect(later.state.usedMs).toBe(TAIL_MS + 10_000 + TAIL_MS);
+    const outOfOrder = evaluateQuotaCheck(
+      later.state,
+      SOCIAL,
+      "laptop",
+      nextAt,
+      TIMEZONE,
+    );
+    expect(outOfOrder.stateChanged).toBe(false);
+    expect(outOfOrder.state.usedMs).toBe(later.state.usedMs);
+    expect(outOfOrder.state.sessions.laptop?.lastSeenMs).toBe(
+      nextAt + GAP_MS + 1,
+    );
+  });
+
   it("lazily resets on Monday 00:00 Asia/Manila and unblocks exhausted quota", () => {
     const sundayBefore = manilaMs(2026, 1, 11, 23, 59, 30);
     const sundayLast = manilaMs(2026, 1, 11, 23, 59, 59, 999);

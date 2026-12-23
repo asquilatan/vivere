@@ -7,6 +7,7 @@ import {
   authenticateDevice,
   constantTimeEqual,
   constantTimeEqualBytes,
+  isStrongDeviceToken,
   parseDeviceTokens,
   parseDohPath,
 } from "../packages/worker/src/auth";
@@ -22,19 +23,27 @@ import {
 import {
   buildAResponse,
   buildQuery,
+  concat,
+  encodeName,
   inspectDnsResponse,
   manilaMs,
   toArrayBuffer,
+  u16,
 } from "./helpers/dns";
 import { NodeSqliteStorage } from "./helpers/sqlite";
 
 const SOCIAL = DEFAULT_CONFIG.buckets[0]!;
 const T0 = manilaMs(2026, 1, 5, 12, 0, 0);
 
-const TOKEN_LAPTOP = "a".repeat(64);
-const TOKEN_PC = "b".repeat(64);
-const TOKEN_PHONE1 = "c".repeat(64);
-const TOKEN_PHONE2 = "d".repeat(64);
+// Valid 256-bit tokens (64 hex chars each, FR-3 strength minimum).
+const TOKEN_LAPTOP =
+  "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+const TOKEN_PC =
+  "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b";
+const TOKEN_PHONE1 =
+  "11223344556677889900aabbccddeeff00112233445566778899aabbccddeeff";
+const TOKEN_PHONE2 =
+  "fedcba9876543210ffeeddccbbaa99887766554433221100ffeeddccbbaa9988";
 
 const DEVICE_TOKEN_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ["laptop", TOKEN_LAPTOP],
@@ -217,6 +226,78 @@ describe("per-device constant-time auth", () => {
     ).toBe(false);
   });
 
+  it("enforces 256-bit minimum token strength in parseDeviceTokens", () => {
+    expect(isStrongDeviceToken("a".repeat(64))).toBe(true);
+    expect(isStrongDeviceToken("A".repeat(64))).toBe(true);
+    expect(isStrongDeviceToken("a".repeat(43))).toBe(true);
+    expect(isStrongDeviceToken("A".repeat(43))).toBe(true);
+    // Any 43+ base64url chars (including 63 hex chars) encodes >= 256 bits.
+    expect(isStrongDeviceToken("a".repeat(63))).toBe(true);
+
+    expect(isStrongDeviceToken("short")).toBe(false);
+    expect(isStrongDeviceToken("")).toBe(false);
+    expect(isStrongDeviceToken("a".repeat(42))).toBe(false);
+    expect(isStrongDeviceToken(`${"a".repeat(64)} `)).toBe(false);
+    expect(isStrongDeviceToken(` ${"a".repeat(64)}`)).toBe(false);
+    expect(isStrongDeviceToken(`${"a".repeat(42)} `)).toBe(false);
+    expect(isStrongDeviceToken(`${"a".repeat(63)}!`)).toBe(false);
+    expect(isStrongDeviceToken(`${"a".repeat(43)}+`)).toBe(false);
+
+    const weak = JSON.stringify({
+      laptop: "short",
+      pc: "a".repeat(42),
+      phone1: "b".repeat(42),
+      phone2: " " + "c".repeat(64),
+      valid: "d".repeat(43),
+    });
+    expect(parseDeviceTokens(weak)).toEqual([
+      { deviceId: "valid", token: "d".repeat(43) },
+    ]);
+    expect(authenticateDevice("/t/short/dns-query", weak)).toBeNull();
+    expect(
+      authenticateDevice(`/t/${"a".repeat(42)}/dns-query`, weak),
+    ).toBeNull();
+    expect(
+      authenticateDevice(`/t/${"b".repeat(42)}/dns-query`, weak),
+    ).toBeNull();
+    expect(
+      authenticateDevice(`/t/${"d".repeat(43)}/dns-query`, weak),
+    ).toBe("valid");
+  });
+
+  it("returns 404 when configured DEVICE_TOKENS entries are weak or malformed", async () => {
+    const namespace = createThrowingNamespace();
+    const upstream = createUpstreamRecorder();
+    const { logger, errors } = createLogger();
+    const handler = createWorkerHandler({
+      fetchUpstream: upstream.fetchUpstream,
+      logger,
+      now: () => T0,
+    });
+    const weakTokens = JSON.stringify({
+      laptop: "too-short",
+      pc: "a".repeat(42),
+      phone1: "b".repeat(42),
+    });
+    const query = buildQuery("example.com");
+    const encoded = encodeBase64Url(query);
+    const env: WorkerEnv = {
+      DEVICE_TOKENS: weakTokens,
+      QUOTA_DO: namespace.namespace,
+    };
+    for (const token of ["too-short", "a".repeat(42), "b".repeat(42)]) {
+      const response = await handler(
+        new Request(`https://vivere.test/t/${token}/dns-query?dns=${encoded}`),
+        env,
+      );
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe("");
+    }
+    expect(namespace.calls()).toBe(0);
+    expect(upstream.calls).toHaveLength(0);
+    expect(errors).toEqual([]);
+  });
+
   it("returns 404 for invalid/missing tokens and wrong paths without DO or upstream calls", async () => {
     const namespace = createThrowingNamespace();
     const upstream = createUpstreamRecorder();
@@ -387,6 +468,36 @@ describe("RFC 8484 DoH handler", () => {
       env,
     );
     expect(malformedPost.status).toBe(400);
+
+    // Multi-question query violates the single-question DoH invariant.
+    const multiQuestion = concat(
+      [...u16(0xbeef), ...u16(0x0100), ...u16(2), ...u16(0), ...u16(0), ...u16(0)],
+      encodeName("x.com"),
+      u16(1),
+      u16(1),
+      encodeName("reddit.com"),
+      u16(1),
+      u16(1),
+    );
+    const multiResponse = await handler(
+      getRequest(TOKEN_LAPTOP, multiQuestion),
+      env,
+    );
+    expect(multiResponse.status).toBe(400);
+
+    // Non-ASCII tracked QNAME (would match *.x.com if not rejected by parser).
+    const nonAsciiTracked = concat(
+      [...u16(0xbeef), ...u16(0x0100), ...u16(1), ...u16(0), ...u16(0), ...u16(0)],
+      [4, 0x63, 0x61, 0x66, 0xe9], // "caf" + 0xE9 non-ASCII byte
+      encodeName("x.com"),
+      u16(1),
+      u16(1),
+    );
+    const nonAsciiResponse = await handler(
+      postRequest(TOKEN_LAPTOP, nonAsciiTracked),
+      env,
+    );
+    expect(nonAsciiResponse.status).toBe(400);
 
     // POST with wrong Content-Type.
     const wrongType = await handler(

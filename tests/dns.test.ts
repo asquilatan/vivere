@@ -227,6 +227,63 @@ describe("parseDnsQuery", () => {
     expect(() => parseDnsQuery(noQuestion)).toThrow(DnsPacketError);
   });
 
+  it("rejects multi-question queries (QDCOUNT !== 1)", () => {
+    const multiQuestion = concat(
+      [...u16(1), ...u16(0x0100), ...u16(2), ...u16(0), ...u16(0), ...u16(0)],
+      encodeName("x.com"),
+      u16(1),
+      u16(1),
+      encodeName("reddit.com"),
+      u16(28),
+      u16(1),
+    );
+    expect(() => parseDnsQuery(multiQuestion)).toThrow(DnsPacketError);
+    expect(() => buildNxdomainResponse(multiQuestion, 45)).toThrow(
+      DnsPacketError,
+    );
+
+    const threeQuestions = concat(
+      [...u16(1), ...u16(0x0100), ...u16(3), ...u16(0), ...u16(0), ...u16(0)],
+      encodeName("x.com"),
+      u16(1),
+      u16(1),
+      encodeName("a.x.com"),
+      u16(1),
+      u16(1),
+      encodeName("b.x.com"),
+      u16(1),
+      u16(1),
+    );
+    expect(() => parseDnsQuery(threeQuestions)).toThrow(DnsPacketError);
+  });
+
+  it("rejects non-ASCII, control, and whitespace label bytes", () => {
+    const header = [
+      ...u16(1),
+      ...u16(0x0100),
+      ...u16(1),
+      ...u16(0),
+      ...u16(0),
+      ...u16(0),
+    ];
+    for (const badLabelBytes of [
+      [4, 0x63, 0x61, 0x66, 0xe9], // "café" with raw 0xE9 non-ASCII byte
+      [3, 0x61, 0x00, 0x62], // embedded NUL control byte
+      [3, 0x61, 0x20, 0x62], // embedded space byte
+      [6, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85], // high-bit bytes
+    ]) {
+      const packet = concat(
+        header,
+        badLabelBytes,
+        [0], // root terminator after single weird label
+        u16(1),
+        u16(1),
+      );
+      expect(() => parseDnsQuery(packet)).toThrow(DnsPacketError);
+      expect(() => buildNxdomainResponse(packet, 45)).toThrow(DnsPacketError);
+    }
+  });
+
   it("rejects compression pointer loops and out-of-bounds pointers", () => {
     const header = [
       ...u16(1),

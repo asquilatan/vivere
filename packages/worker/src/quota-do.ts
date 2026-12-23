@@ -156,7 +156,8 @@ function cloneState(state: BucketQuotaState): BucketQuotaState {
  *      start a new session and add the full `tailMs` immediately;
  *    - active session (`gap <= gapMs`): add the elapsed gap
  *      (`min(gap, gapMs)`);
- *    - update `sessions[deviceId].lastSeenMs = nowMs`.
+ *    - advance `sessions[deviceId].lastSeenMs` monotonically to
+ *      `max(previous lastSeenMs, nowMs)` so clock rollback never rewinds it.
  * 4. Return `allowed = usedMs < quotaMs`.
  *
  * The previous state is treated as immutable; a new state object is returned
@@ -237,8 +238,12 @@ export function evaluateQuotaCheck(
         stateChanged = true;
       }
     }
-    if (existing.lastSeenMs !== nowMs) {
-      sessions[deviceId] = { lastSeenMs: nowMs };
+    // Never rewind lastSeenMs on an out-of-order/rolled-back clock: an older
+    // `nowMs` must not overwrite a newer timestamp (which would double-bill
+    // the same interval on the next in-order request).
+    const nextLastSeen = Math.max(existing.lastSeenMs, nowMs);
+    if (nextLastSeen !== existing.lastSeenMs) {
+      sessions[deviceId] = { lastSeenMs: nextLastSeen };
       stateChanged = true;
     }
   }

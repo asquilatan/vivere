@@ -216,10 +216,17 @@ function decodeName(packet: Uint8Array, startOffset: number): DecodedName {
     if (labelEnd > length) {
       throw new DnsPacketError("Truncated DNS label");
     }
-    // DNS labels in queries are ASCII/punycode; map bytes directly to chars.
+    // DNS labels in hostnames are ASCII/punycode. Only printable, non-space
+    // ASCII bytes (0x21..0x7e) are accepted so parsed QNAMEs are guaranteed
+    // to be safe for `encodeName` and response building. Anything else
+    // (non-ASCII bytes, control bytes, embedded NUL) is rejected here.
     let label = "";
     for (let i = labelStart; i < labelEnd; i += 1) {
-      label += String.fromCharCode(packet[i]!);
+      const byte = packet[i]!;
+      if (byte < 0x21 || byte > 0x7e) {
+        throw new DnsPacketError("Non-printable DNS label byte");
+      }
+      label += String.fromCharCode(byte);
     }
     labels.push(label);
     totalLabelBytes += labelLength + 1;
@@ -253,12 +260,14 @@ export interface ParsedDnsQuery {
 }
 
 /**
- * Validate and parse the header + first question of an RFC 1035 DNS query.
+ * Validate and parse the header + question of an RFC 1035 DNS query.
  *
  * Requires at least a 12-byte header, `QR === 0` (a query, not a response),
- * and `QDCOUNT >= 1`. Extracts the first question using compression-pointer-
- * safe name decoding. Throws {@link DnsPacketError} on any malformed or
- * truncated input.
+ * and exactly one question (`QDCOUNT === 1`, the standard DNS/DoH single-
+ * question invariant). Labels must contain only printable, non-space ASCII
+ * bytes (0x21..0x7e) so the QNAME round-trips safely through {@link encodeName}.
+ * Extracts the question using compression-pointer-safe name decoding. Throws
+ * {@link DnsPacketError} on any malformed, multi-question, or truncated input.
  */
 export function parseDnsQuery(packet: Uint8Array): ParsedDnsQuery {
   if (!(packet instanceof Uint8Array)) {
@@ -277,8 +286,8 @@ export function parseDnsQuery(packet: Uint8Array): ParsedDnsQuery {
   if (isResponse) {
     throw new DnsPacketError("Expected a DNS query (QR=0), got a response");
   }
-  if (qdcount < 1) {
-    throw new DnsPacketError("DNS query must contain at least one question");
+  if (qdcount !== 1) {
+    throw new DnsPacketError("DNS query must contain exactly one question");
   }
   const rd = (flags & 0x0100) !== 0;
 
@@ -441,7 +450,7 @@ export function buildNxdomainResponse(
     );
   }
 
-  // Validate query header and parse the first question (also gives qname).
+  // Validate query header/question (also enforces QDCOUNT === 1 and ASCII labels).
   const parsed = parseDnsQuery(queryPacket);
   const queryView = new DataView(
     queryPacket.buffer,

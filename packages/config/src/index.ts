@@ -192,8 +192,10 @@ function assertValidDomain(normalized: string, raw: string): void {
  * - positive integer TTL bounds for tracked and blocked responses;
  * - at least one bucket, unique non-empty bucket IDs, positive weekly quotas;
  * - positive `gapSeconds` / `tailSeconds` with `tailSeconds <= gapSeconds`;
- * - every bucket has a non-empty domain list with syntactically valid domains,
- *   and no normalized domain is tracked by more than one bucket.
+ * - every bucket has a non-empty domain list with syntactically valid domains;
+ * - no normalized domain is tracked by more than one bucket, and domains in
+ *   different buckets may not overlap (exact duplicate or ancestor/descendant
+ *   suffix such as `a.example.com` vs `example.com`).
  */
 export function validateConfig(config: VivereConfig): void {
   if (!config || typeof config !== "object") {
@@ -282,11 +284,26 @@ export function validateConfig(config: VivereConfig): void {
       }
       const normalized = normalizeDomain(rawDomain);
       assertValidDomain(normalized, rawDomain);
-      const owner = seenDomains.get(normalized);
-      if (owner !== undefined) {
-        throw new ConfigValidationError(
-          `Domain "${normalized}" is configured more than once (buckets "${owner}" and "${bucket.id}")`,
-        );
+
+      for (const [existingDomain, owner] of seenDomains) {
+        if (owner === bucket.id) {
+          if (existingDomain === normalized) {
+            throw new ConfigValidationError(
+              `Domain "${normalized}" is configured more than once (buckets "${owner}" and "${bucket.id}")`,
+            );
+          }
+          // Redundant nested entries within the same bucket are harmless.
+          continue;
+        }
+        if (
+          normalized === existingDomain ||
+          normalized.endsWith(`.${existingDomain}`) ||
+          existingDomain.endsWith(`.${normalized}`)
+        ) {
+          throw new ConfigValidationError(
+            `Domain "${normalized}" overlaps with domain "${existingDomain}" across buckets "${owner}" and "${bucket.id}"`,
+          );
+        }
       }
       seenDomains.set(normalized, bucket.id);
     }

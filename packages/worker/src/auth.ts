@@ -16,6 +16,9 @@
  * - `DEVICE_TOKENS` is a Worker secret containing a JSON object mapping
  *   `deviceId` to a 256-bit secret token string, e.g.
  *   `{"laptop":"...","pc":"...","phone1":"...","phone2":"..."}`.
+ * - FR-3 token strength: only tokens encoding at least 256 bits are accepted —
+ *   either 64+ hex characters or 43+ unpadded base64url characters. Weak or
+ *   malformed entries are ignored so misconfiguration fails closed with 404.
  * - This module never logs tokens, URLs, or parse errors.
  */
 
@@ -82,11 +85,32 @@ export function parseDohPath(pathname: string): string | null {
 }
 
 /**
+ * Whether a token string meets the FR-3 256-bit minimum strength.
+ *
+ * Accepted forms (no whitespace, no padding):
+ * - 64+ hex characters (256+ bits); or
+ * - 43+ base64url characters (43 chars * 6 bits = 258 bits, 256+ bits).
+ *
+ * Because the hex alphabet is a subset of base64url, the single base64url
+ * pattern with a 43-char minimum covers both forms; a separate explicit hex
+ * branch documents the accepted forms and keeps the intent obvious.
+ */
+export function isStrongDeviceToken(token: string): boolean {
+  if (typeof token !== "string") {
+    return false;
+  }
+  return (
+    /^[0-9a-fA-F]{64,}$/.test(token) || /^[A-Za-z0-9_-]{43,}$/.test(token)
+  );
+}
+
+/**
  * Parse the `DEVICE_TOKENS` secret into authenticated device entries.
  *
  * Invalid or missing JSON returns an empty list (auth fails closed with 404).
- * Non-string/empty token values and empty device IDs are ignored rather than
- * crashing the Worker.
+ * Non-string/empty token values, tokens weaker than 256 bits (fewer than 64
+ * hex or 43 base64url characters, or containing whitespace/invalid chars),
+ * and empty device IDs are ignored rather than crashing the Worker.
  */
 export function parseDeviceTokens(
   rawDeviceTokens: string | undefined,
@@ -115,7 +139,7 @@ export function parseDeviceTokens(
     if (
       deviceId.trim().length === 0 ||
       typeof token !== "string" ||
-      token.length === 0
+      !isStrongDeviceToken(token)
     ) {
       continue;
     }

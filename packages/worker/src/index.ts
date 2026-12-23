@@ -154,6 +154,25 @@ function errorResponse(status: number, headers?: Record<string, string>): Respon
   return new Response(null, headers === undefined ? { status } : { status, headers });
 }
 
+/**
+ * Build a synthetic NXDOMAIN response defensively. Any unexpected builder
+ * failure (e.g. a query shape the parser accepted but the builder rejects)
+ * maps to a clean `400` instead of an unhandled Worker rejection; no parser
+ * or query metadata is logged or leaked.
+ */
+function buildNxdomainHttpResponse(
+  queryBytes: Uint8Array,
+  negativeTtlSeconds: number,
+): Response {
+  try {
+    return dnsMessageResponse(
+      buildNxdomainResponse(queryBytes, negativeTtlSeconds),
+    );
+  } catch {
+    return errorResponse(400);
+  }
+}
+
 /** Race a promise against a timeout, clearing the timer on settlement. */
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
@@ -379,15 +398,17 @@ export function createWorkerHandler(
       quotaResult = await checkQuota(env, bucket.id, deviceId, now());
     } catch {
       logger.error(LOG_QUOTA_DO_ERROR);
-      return dnsMessageResponse(
-        buildNxdomainResponse(queryBytes, config.blockedNegativeTtlSeconds),
+      return buildNxdomainHttpResponse(
+        queryBytes,
+        config.blockedNegativeTtlSeconds,
       );
     }
 
     if (!quotaResult.allowed) {
       // FR-7: quota exhausted -> NXDOMAIN + synthetic short-TTL SOA.
-      return dnsMessageResponse(
-        buildNxdomainResponse(queryBytes, config.blockedNegativeTtlSeconds),
+      return buildNxdomainHttpResponse(
+        queryBytes,
+        config.blockedNegativeTtlSeconds,
       );
     }
 
