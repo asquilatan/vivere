@@ -10,7 +10,7 @@
 # tokens, URLs, and quota state are never exported to Cloudflare Logs/Logpush.
 
 name = "vivere"
-main = "src/index.ts"
+main = "src/entry.ts"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
