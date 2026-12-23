@@ -47,6 +47,5 @@ Desktop.ini
 .idea/
 *.iml
 
-# CodeGraph local index/cache (if configured as local-only)
-.codegraph/cache/
-.codegraph/*.lock
+# CodeGraph local index/cache (machine-local, never tracked)
+.codegraph/
