@@ -1,0 +1,16 @@
+{
+  "name": "@vivere/dns",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure-TypeScript RFC 8484 DNS wire parsing, TTL rewriting, and NXDOMAIN/SOA responses for Vivere.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

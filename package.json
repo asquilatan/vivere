@@ -1,0 +1,32 @@
+{
+  "name": "vivere",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal screentime limiter built as a Cloudflare Workers DNS-over-HTTPS resolver.",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "packages/*"
+  ],
+  "trustedDependencies": [
+    "workerd",
+    "esbuild"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p packages/config/tsconfig.json --noEmit && tsc -p packages/dns/tsconfig.json --noEmit && tsc -p packages/worker/tsconfig.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
+    "test": "npx vitest run",
+    "test:watch": "npx vitest",
+    "dev": "bunx wrangler dev -c packages/worker/wrangler.toml",
+    "deploy": "bunx wrangler deploy -c packages/worker/wrangler.toml"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@vivere/config": "workspace:*",
+    "@vivere/dns": "workspace:*",
+    "@vivere/worker": "workspace:*",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  }
+}

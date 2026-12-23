@@ -1,0 +1,22 @@
+{
+  "name": "@vivere/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker DoH endpoint and SQLite-backed QuotaDO for Vivere.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "wrangler dev -c wrangler.toml",
+    "deploy": "wrangler deploy -c wrangler.toml"
+  },
+  "dependencies": {
+    "@vivere/config": "workspace:*",
+    "@vivere/dns": "workspace:*"
+  }
+}
