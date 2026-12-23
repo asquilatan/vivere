@@ -29,7 +29,7 @@ Reddit on Chrome (Windows and Android).
   and strict subdomain matching with case-insensitive/trailing-dot
   normalization, config validation (including unique bucket ids, TTL/quota
   bounds, session-window invariants, and cross-bucket duplicate/nested domain
-  overlap rejection), and timezone-aware Monday 00:00 `Asia/Manila` weekly
+  overlap rejection), and timezone-aware Monday 00:00 `UTC` weekly
   window/reset calculation using `Intl.DateTimeFormat`.
 - **DNS wire protocol (M1):** Pure-TypeScript RFC 8484 GET base64url decoder
   and strict base64url encoder, RFC 1035 header/question parser with

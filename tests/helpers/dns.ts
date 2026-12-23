@@ -213,8 +213,8 @@ export function inspectDnsResponse(
   };
 }
 
-/** Convert an Asia/Manila wall-clock time (UTC+8, no DST) to epoch ms. */
-export function manilaMs(
+/** Convert a UTC wall-clock time to epoch ms. */
+export function utcMs(
   year: number,
   month: number,
   day: number,
@@ -223,5 +223,5 @@ export function manilaMs(
   second = 0,
   ms = 0,
 ): number {
-  return Date.UTC(year, month - 1, day, hour - 8, minute, second, ms);
+  return Date.UTC(year, month - 1, day, hour, minute, second, ms);
 }

@@ -15,8 +15,8 @@ function cloneDefault(): VivereConfig {
   return JSON.parse(JSON.stringify(DEFAULT_CONFIG)) as VivereConfig;
 }
 
-/** Convert an Asia/Manila wall-clock date/time (UTC+8, no DST) to epoch ms. */
-function manilaMs(
+/** Convert an Asia/Tokyo wall-clock date/time (UTC+9, no DST) to epoch ms. */
+function tokyoMs(
   year: number,
   month: number,
   day: number,
@@ -25,7 +25,7 @@ function manilaMs(
   second = 0,
   ms = 0,
 ): number {
-  return Date.UTC(year, month - 1, day, hour - 8, minute, second, ms);
+  return Date.UTC(year, month - 1, day, hour - 9, minute, second, ms);
 }
 
 describe("normalizeDomain", () => {
@@ -96,7 +96,7 @@ describe("matchBucket", () => {
 describe("validateConfig", () => {
   it("accepts the default configuration", () => {
     expect(() => validateConfig(DEFAULT_CONFIG)).not.toThrow();
-    expect(DEFAULT_CONFIG.timezone).toBe("Asia/Manila");
+    expect(DEFAULT_CONFIG.timezone).toBe("UTC");
     expect(DEFAULT_CONFIG.upstreamDohUrl).toBe("https://1.1.1.1/dns-query");
     expect(DEFAULT_CONFIG.trackedPositiveTtlSeconds).toBe(60);
     expect(DEFAULT_CONFIG.blockedNegativeTtlSeconds).toBe(45);
@@ -307,53 +307,53 @@ describe("validateConfig", () => {
 });
 
 describe("getWeekWindow", () => {
-  it("computes mid-week window in Asia/Manila (UTC+8)", () => {
-    // Wednesday 2025-01-08 12:34:56.789 Manila = 2025-01-08T04:34:56.789Z
-    const now = manilaMs(2025, 1, 8, 12, 34, 56, 789);
-    const window = getWeekWindow(now, "Asia/Manila");
-    // Monday 2025-01-06 00:00 Manila = Sunday 2025-01-05T16:00:00Z
-    expect(window.weekStartMs).toBe(Date.UTC(2025, 0, 5, 16, 0, 0, 0));
-    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 12, 16, 0, 0, 0));
+  it("computes mid-week window in Asia/Tokyo (UTC+9)", () => {
+    // Wednesday 2025-01-08 12:34:56.789 Tokyo = 2025-01-08T03:34:56.789Z
+    const now = tokyoMs(2025, 1, 8, 12, 34, 56, 789);
+    const window = getWeekWindow(now, "Asia/Tokyo");
+    // Monday 2025-01-06 00:00 Tokyo = Sunday 2025-01-05T15:00:00Z
+    expect(window.weekStartMs).toBe(Date.UTC(2025, 0, 5, 15, 0, 0, 0));
+    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 12, 15, 0, 0, 0));
     expect(window.weekStartMs).toBeLessThanOrEqual(now);
     expect(window.nextResetMs).toBeGreaterThan(now);
   });
 
   it("keeps Sunday 23:59:59.999 in the ending week", () => {
-    const now = Date.UTC(2025, 0, 12, 15, 59, 59, 999); // Sunday 23:59:59.999 Manila
-    const window = getWeekWindow(now, "Asia/Manila");
-    expect(window.weekStartMs).toBe(Date.UTC(2025, 0, 5, 16, 0, 0, 0));
-    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 12, 16, 0, 0, 0));
+    const now = tokyoMs(2025, 1, 12, 23, 59, 59, 999); // Sunday 23:59:59.999 Tokyo
+    const window = getWeekWindow(now, "Asia/Tokyo");
+    expect(window.weekStartMs).toBe(Date.UTC(2025, 0, 5, 15, 0, 0, 0));
+    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 12, 15, 0, 0, 0));
     expect(window.nextResetMs - now).toBe(1);
   });
 
   it("assigns exact Monday 00:00:00.000 to the new week", () => {
-    const now = Date.UTC(2025, 0, 12, 16, 0, 0, 0); // Monday 00:00 Manila
-    const window = getWeekWindow(now, "Asia/Manila");
+    const now = Date.UTC(2025, 0, 12, 15, 0, 0, 0); // Monday 00:00 Tokyo
+    const window = getWeekWindow(now, "Asia/Tokyo");
     expect(window.weekStartMs).toBe(now);
-    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 19, 16, 0, 0, 0));
+    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 19, 15, 0, 0, 0));
   });
 
   it("assigns Monday 00:00:00.001 to the new week", () => {
-    const now = Date.UTC(2025, 0, 12, 16, 0, 0, 1);
-    const window = getWeekWindow(now, "Asia/Manila");
-    expect(window.weekStartMs).toBe(Date.UTC(2025, 0, 12, 16, 0, 0, 0));
-    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 19, 16, 0, 0, 0));
+    const now = Date.UTC(2025, 0, 12, 15, 0, 0, 1);
+    const window = getWeekWindow(now, "Asia/Tokyo");
+    expect(window.weekStartMs).toBe(Date.UTC(2025, 0, 12, 15, 0, 0, 0));
+    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 19, 15, 0, 0, 0));
   });
 
   it("handles month and year boundaries (Jan 1 2025 is a Wednesday)", () => {
-    const now = manilaMs(2025, 1, 1, 9, 0, 0);
-    const window = getWeekWindow(now, "Asia/Manila");
-    // Week starts Monday 2024-12-30 00:00 Manila = 2024-12-29T16:00Z.
-    expect(window.weekStartMs).toBe(Date.UTC(2024, 11, 29, 16, 0, 0, 0));
-    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 5, 16, 0, 0, 0));
+    const now = tokyoMs(2025, 1, 1, 9, 0, 0);
+    const window = getWeekWindow(now, "Asia/Tokyo");
+    // Week starts Monday 2024-12-30 00:00 Tokyo = 2024-12-29T15:00Z.
+    expect(window.weekStartMs).toBe(Date.UTC(2024, 11, 29, 15, 0, 0, 0));
+    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 5, 15, 0, 0, 0));
   });
 
   it("handles year boundaries at the exact Monday reset", () => {
-    // Monday 2024-12-30 00:00 Manila is the start of the week containing Jan 1.
-    const now = Date.UTC(2024, 11, 29, 16, 0, 0, 0);
-    const window = getWeekWindow(now, "Asia/Manila");
+    // Monday 2024-12-30 00:00 Tokyo is the start of the week containing Jan 1.
+    const now = Date.UTC(2024, 11, 29, 15, 0, 0, 0);
+    const window = getWeekWindow(now, "Asia/Tokyo");
     expect(window.weekStartMs).toBe(now);
-    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 5, 16, 0, 0, 0));
+    expect(window.nextResetMs).toBe(Date.UTC(2025, 0, 5, 15, 0, 0, 0));
   });
 
   it("handles DST timezone offsets correctly (America/New_York)", () => {
@@ -381,11 +381,11 @@ describe("getWeekWindow", () => {
     expect(() => getWeekWindow(0, "Not/A_Zone")).toThrow(
       ConfigValidationError,
     );
-    expect(() => getWeekWindow(Number.NaN, "Asia/Manila")).toThrow(
+    expect(() => getWeekWindow(Number.NaN, "Asia/Tokyo")).toThrow(
       ConfigValidationError,
     );
     expect(() =>
-      getWeekWindow(Number.POSITIVE_INFINITY, "Asia/Manila"),
+      getWeekWindow(Number.POSITIVE_INFINITY, "Asia/Tokyo"),
     ).toThrow(ConfigValidationError);
   });
 });

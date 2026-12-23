@@ -10,7 +10,7 @@
  *   calling `QuotaDO` and preserving upstream TTLs.
  * - Route tracked domains through the single global SQLite-backed `QuotaDO`
  *   (`idFromName("global")`), applying soft session-window accounting, lazy
- *   Monday 00:00 `Asia/Manila` reset, TTL capping, and fail-closed `NXDOMAIN`.
+ *   Monday 00:00 `UTC` reset, TTL capping, and fail-closed `NXDOMAIN`.
  *
  * Invariants:
  * - Web-standard TypeScript only: no Bun-only or Node-only runtime APIs.

@@ -15,14 +15,14 @@ import {
   serializeBucketState,
   type BucketQuotaState,
 } from "../packages/worker/src/quota-do";
-import { manilaMs } from "./helpers/dns";
+import { utcMs } from "./helpers/dns";
 import { NodeSqliteStorage } from "./helpers/sqlite";
 
 const SOCIAL = DEFAULT_CONFIG.buckets[0]!;
 const TIMEZONE = DEFAULT_CONFIG.timezone;
 
-/** Monday 2026-01-05 12:00 Asia/Manila (inside week Jan 5 -> Jan 12). */
-const T0 = manilaMs(2026, 1, 5, 12, 0, 0);
+/** Monday 2026-01-05 12:00 UTC (inside week Jan 5 -> Jan 12). */
+const T0 = utcMs(2026, 1, 5, 12, 0, 0);
 
 const QUOTA_MS = SOCIAL.weeklyQuotaSeconds * 1000;
 const GAP_MS = SOCIAL.session.gapSeconds * 1000;
@@ -281,11 +281,11 @@ describe("evaluateQuotaCheck (pure accounting)", () => {
     );
   });
 
-  it("lazily resets on Monday 00:00 Asia/Manila and unblocks exhausted quota", () => {
-    const sundayBefore = manilaMs(2026, 1, 11, 23, 59, 30);
-    const sundayLast = manilaMs(2026, 1, 11, 23, 59, 59, 999);
-    const mondayBoundary = manilaMs(2026, 1, 12, 0, 0, 0);
-    const nextMonday = manilaMs(2026, 1, 19, 0, 0, 0);
+  it("lazily resets on Monday 00:00 UTC and unblocks exhausted quota", () => {
+    const sundayBefore = utcMs(2026, 1, 11, 23, 59, 30);
+    const sundayLast = utcMs(2026, 1, 11, 23, 59, 59, 999);
+    const mondayBoundary = utcMs(2026, 1, 12, 0, 0, 0);
+    const nextMonday = utcMs(2026, 1, 19, 0, 0, 0);
 
     const exhausted = makeState(
       QUOTA_MS,
@@ -422,15 +422,15 @@ describe("QuotaDO SQLite persistence and throttling", () => {
     const quota = makeDo(sql);
 
     // Sunday 23:59:55 -> Monday 00:00:05 is only 10s (< 15s throttle).
-    const beforeReset = manilaMs(2026, 1, 11, 23, 59, 55);
-    const afterReset = manilaMs(2026, 1, 12, 0, 0, 5);
+    const beforeReset = utcMs(2026, 1, 11, 23, 59, 55);
+    const afterReset = utcMs(2026, 1, 12, 0, 0, 5);
 
     expect(quota.checkQuota("social", "laptop", beforeReset)).toEqual({
       allowed: true,
     });
     expect(sql.stateWrites).toBe(1);
     expect(sql.getBucketState("social")?.weekStartMs).toBe(
-      manilaMs(2026, 1, 5, 0, 0, 0),
+      utcMs(2026, 1, 5, 0, 0, 0),
     );
 
     expect(quota.checkQuota("social", "laptop", afterReset)).toEqual({
@@ -439,7 +439,7 @@ describe("QuotaDO SQLite persistence and throttling", () => {
     // Reset bypasses throttle -> immediate flush.
     expect(sql.stateWrites).toBe(2);
     const persisted = sql.getBucketState("social");
-    expect(persisted?.weekStartMs).toBe(manilaMs(2026, 1, 12, 0, 0, 0));
+    expect(persisted?.weekStartMs).toBe(utcMs(2026, 1, 12, 0, 0, 0));
     expect(persisted?.usedMs).toBe(TAIL_MS);
     expect(persisted?.sessions).toEqual({
       laptop: { lastSeenMs: afterReset },

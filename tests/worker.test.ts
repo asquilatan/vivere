@@ -26,14 +26,14 @@ import {
   concat,
   encodeName,
   inspectDnsResponse,
-  manilaMs,
+  utcMs,
   toArrayBuffer,
   u16,
 } from "./helpers/dns";
 import { NodeSqliteStorage } from "./helpers/sqlite";
 
 const SOCIAL = DEFAULT_CONFIG.buckets[0]!;
-const T0 = manilaMs(2026, 1, 5, 12, 0, 0);
+const T0 = utcMs(2026, 1, 5, 12, 0, 0);
 
 // Valid 256-bit tokens (64 hex chars each, FR-3 strength minimum).
 const TOKEN_LAPTOP =
@@ -631,14 +631,14 @@ describe("shared quota exhaustion and reset through Worker + QuotaDO", () => {
     expect(upstream.calls).toHaveLength(2);
   });
 
-  it("unblocks and clears usedMs/sessions on lazy Monday 00:00 Asia/Manila reset", async () => {
+  it("unblocks and clears usedMs/sessions on lazy Monday 00:00 UTC reset", async () => {
     const config = withQuotaSeconds(60);
     const sql = new NodeSqliteStorage();
     const quota = new QuotaDO({ storage: { sql } }, {}, config);
     const namespace = createDoNamespace(quota);
     const upstream = createUpstreamRecorder(300);
     const { logger, errors } = createLogger();
-    let nowMs = manilaMs(2026, 1, 11, 23, 59, 55); // Sunday 23:59:55 Manila
+    let nowMs = utcMs(2026, 1, 11, 23, 59, 55); // Sunday 23:59:55 UTC
     const handler = createWorkerHandler({
       config,
       fetchUpstream: upstream.fetchUpstream,
@@ -660,15 +660,15 @@ describe("shared quota exhaustion and reset through Worker + QuotaDO", () => {
     expect(upstream.calls).toHaveLength(1);
 
     // phone1: +45s = 90s >= 60s -> exhausted/blocked.
-    nowMs = manilaMs(2026, 1, 11, 23, 59, 56);
+    nowMs = utcMs(2026, 1, 11, 23, 59, 56);
     const blocked = await handler(getRequest(TOKEN_PHONE1, query), env);
     expect(
       inspectDnsResponse(new Uint8Array(await blocked.arrayBuffer())).rcode,
     ).toBe(3);
     expect(upstream.calls).toHaveLength(1);
 
-    // Monday 00:00:05 Manila (only 9s after last persist): lazy reset unblocks.
-    nowMs = manilaMs(2026, 1, 12, 0, 0, 5);
+    // Monday 00:00:05 UTC (only 9s after last persist): lazy reset unblocks.
+    nowMs = utcMs(2026, 1, 12, 0, 0, 5);
     const unblocked = await handler(getRequest(TOKEN_LAPTOP, query), env);
     expect(unblocked.status).toBe(200);
     const bytes = new Uint8Array(await unblocked.arrayBuffer());
@@ -678,8 +678,8 @@ describe("shared quota exhaustion and reset through Worker + QuotaDO", () => {
     expect(upstream.calls).toHaveLength(2);
 
     const persisted = sql.getBucketState("social");
-    expect(persisted?.weekStartMs).toBe(manilaMs(2026, 1, 12, 0, 0, 0));
-    expect(persisted?.nextResetMs).toBe(manilaMs(2026, 1, 19, 0, 0, 0));
+    expect(persisted?.weekStartMs).toBe(utcMs(2026, 1, 12, 0, 0, 0));
+    expect(persisted?.nextResetMs).toBe(utcMs(2026, 1, 19, 0, 0, 0));
     expect(persisted?.usedMs).toBe(45_000);
     expect(Object.keys(persisted?.sessions ?? {})).toEqual(["laptop"]);
     expect(persisted?.sessions.laptop?.lastSeenMs).toBe(nowMs);

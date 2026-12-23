@@ -2,13 +2,13 @@
 
 > **Status:** Approved (v0.1.0 target)  
 > **Owner:** Personal / Single-user  
-> **Timezone:** `Asia/Manila` (UTC+8, no DST)
+> **Timezone:** `UTC`
 
 ---
 
 ## 1. Overview & Scope
 
-**Vivere** is a personal, single-user screentime limiter built as a Cloudflare Workers DNS-over-HTTPS (DoH) resolver. It enforces a shared weekly time quota for **X (Twitter)** and **Reddit** across all four of the user's devices (**2 Windows PCs, 2 Android phones**) using Chrome's built-in Secure DNS — requiring **no companion app** in v1.
+**Vivere** is a personal, single-user screentime limiter built as a Cloudflare Workers DNS-over-HTTPS (DoH) resolver. It enforces a shared weekly time quota for **X (Twitter)** and **Reddit** across all of the user's devices (**Windows and Android**) using Chrome's built-in Secure DNS — requiring **no companion app** in v1.
 
 ### Explicit Non-Goals (v1)
 - No remaining-quota dashboard, counter, or UI (intentionally hidden to encourage restraint).
@@ -22,10 +22,10 @@
 
 ## 2. User Stories
 
-- **US-1 (Normal browsing within quota):** As the user, when I open X or Reddit in Chrome on any of my 4 devices and still have weekly quota left, the site loads normally.
-- **US-2 (Shared weekly cap):** As the user, my time spent on X and Reddit across all 4 devices counts toward a single shared **4-hour/week** quota.
+- **US-1 (Normal browsing within quota):** As the user, when I open X or Reddit in Chrome on any of my devices and still have weekly quota left, the site loads normally.
+- **US-2 (Shared weekly cap):** As the user, my time spent on X and Reddit across all my devices counts toward a single shared **4-hour/week** quota.
 - **US-3 (Quota exhaustion):** As the user, once my 4 hours are up, opening X or Reddit in Chrome on any device fails to load ("This site can't be reached").
-- **US-4 (Weekly reset):** As the user, my 4-hour quota automatically refills every **Monday at 12:00 AM `Asia/Manila`**.
+- **US-4 (Weekly reset):** As the user, my 4-hour quota automatically refills every **Monday at 00:00 `UTC`**.
 - **US-5 (Blind quota / zero nagging):** As the user, I never see how much quota I have left, so I stay cautious and don't try to optimize or burn every last minute.
 - **US-6 (Untracked sites untouched):** As the user, every website other than X and Reddit resolves normally without being blocked or touching quota storage.
 - **US-7 (Easy future expansion):** As the user, I can add new sites (e.g., Pinterest), adjust the quota, or tune tracking windows by editing a config file in the repo and redeploying.
@@ -47,7 +47,7 @@
     - Active session (gap ≤ `GAP`): add `min(now - lastSeen, GAP)` and update `lastSeen`.
   - Tracked responses have their positive DNS TTL capped (e.g., `60s`) so active sessions refresh periodically and blocking takes effect shortly after exhaustion.
 - **FR-7 (Blocking Response):** When `usedMs >= quotaMs`, tracked-domain queries return `NXDOMAIN` with a synthetic SOA record (`TTL = 30–60s`) to prevent browser retry storms while allowing quick unblock after Monday reset.
-- **FR-8 (Lazy Weekly Reset):** On every tracked-domain check, if `now >= nextResetMs` (computed for **Monday 00:00 `Asia/Manila`**, timezone configurable), reset `usedMs = 0`, clear active sessions, and advance `nextResetMs` to the following Monday 00:00.
+- **FR-8 (Lazy Weekly Reset):** On every tracked-domain check, if `now >= nextResetMs` (computed for **Monday 00:00 `UTC`**, timezone configurable), reset `usedMs = 0`, clear active sessions, and advance `nextResetMs` to the following Monday 00:00.
 - **FR-9 (Fail-Closed on Storage Error):** If `QuotaDO` throws or times out while the Worker is healthy, tracked domains fail closed (`NXDOMAIN`) while untracked domains continue resolving normally.
 
 ---
@@ -60,7 +60,7 @@
   - Never call `QuotaDO` for untracked domains.
   - Throttle SQLite persistence inside `QuotaDO` (persist only on state delta / throttled interval) to minimize storage writes.
 - **NFR-3 (Privacy & Zero Query Logging):** Never log queried domain names, full URLs, tokens, or remaining quota. Only log minimal, sanitized error events (e.g., upstream timeout, storage exception). Keep Workers Logpush/Logs disabled.
-- **NFR-4 (Consistency):** Quota accounting across all 4 devices must be strongly consistent (no lost updates from concurrent browsing on phone + PC), achieved via a single global Durable Object (`QuotaDO`).
+- **NFR-4 (Consistency):** Quota accounting across all devices must be strongly consistent (no lost updates from concurrent browsing on phone + PC), achieved via a single global Durable Object (`QuotaDO`).
 - **NFR-5 (Latency):** Untracked DNS queries should add minimal overhead (single edge Worker hop + upstream DoH).
 - **NFR-6 (Accuracy Expectation):** Soft limiter accuracy of ~±1–3 minutes per session is explicitly acceptable to keep resource and free-tier usage minimal.
 - **NFR-7 (Reliability & Known Failure Mode):** If the Worker itself is unreachable or exceeds 100k/day, Chrome's custom Secure DNS fails closed globally until recovery or manual toggle; Cloudflare usage alerts must be enabled.
@@ -69,13 +69,13 @@
 
 ## 5. Architecture & Tech Stack
 
-- **Client layer (v1):** Chrome Secure DNS (`Use secure DNS` → Custom provider `https://<worker-host>/t/<device-token>/dns-query`) on Windows (2x) and Android (2x), with Android system Private DNS set to Off/Automatic and Chrome "Preload pages" disabled to cut unnecessary DNS prefetch noise.
+- **Client layer (v1):** Chrome Secure DNS (`Use secure DNS` → Custom provider `https://<worker-host>/t/<device-token>/dns-query`) on Windows and Android devices, with Android system Private DNS set to Off/Automatic and Chrome "Preload pages" disabled to cut unnecessary DNS prefetch noise.
 - **Edge layer:** Cloudflare Worker (TypeScript) handling auth, RFC 8484 DNS wire parsing/encoding, domain matching, TTL rewriting, and upstream DoH proxying.
 - **State layer:** Single SQLite-backed Durable Object (`QuotaDO`, `idFromName("global")`) storing `{ weekStartMs, nextResetMs, usedMs, sessions }`.
 - **Monorepo & Tooling:**
   - **Package manager / workspace / scripts:** Bun (`trustedDependencies` configured for `workerd`/`esbuild`), Wrangler invoked under Node for CFW deploy/dev.
   - **Workspace layout:**
-    - `packages/config` — typed site buckets, quota limits, timezone (`Asia/Manila`), `GAP`/`TAIL` tuning, and domain-matching helpers.
+    - `packages/config` — typed site buckets, quota limits, timezone (`UTC`), `GAP`/`TAIL` tuning, and domain-matching helpers.
     - `packages/dns` — pure-TS RFC 8484 DNS wire parser, TTL rewriter, NXDOMAIN+SOA builder.
     - `packages/worker` — Cloudflare Worker + `QuotaDO` implementation and `wrangler.toml`.
   - **Engineering standards:**
@@ -100,7 +100,7 @@
 ### Milestone 1 — Core Domain Config & DNS Wire Protocol (`packages/config`, `packages/dns`)
 - **Goal:** Build and thoroughly test all pure, runtime-agnostic logic before wiring Cloudflare Workers.
 - **Deliverables:**
-  - `packages/config`: typed schema for buckets, domains (exact + wildcard suffix matching), weekly quota, `Asia/Manila` Monday 00:00 reset calculation, `gapSeconds`/`tailSeconds`, and initial `social` bucket (X + Reddit).
+  - `packages/config`: typed schema for buckets, domains (exact + wildcard suffix matching), weekly quota, `UTC` Monday 00:00 reset calculation, `gapSeconds`/`tailSeconds`, and initial `social` bucket (X + Reddit).
   - `packages/dns`: RFC 8484 query decoding (GET base64url + POST binary), QNAME extraction, positive TTL capping/rewriting, and synthetic `NXDOMAIN` + short-TTL SOA response builder.
   - Comprehensive unit tests covering edge cases (case-insensitivity, trailing dots, subdomains, type 65 HTTPS/SVCB, EDNS0, Monday boundary & timezone math, malformed packets).
   - Thorough JSDoc + inline invariant comments.
@@ -111,7 +111,7 @@
 - **Deliverables:**
   - Constant-time per-device token auth (`/t/<token>/dns-query`), returning `404` on invalid/missing token without touching storage or upstream.
   - Untracked domain passthrough to upstream DoH (`1.1.1.1`) with zero DO calls and zero query logging.
-  - `QuotaDO` (SQLite-backed) implementing lazy Monday 00:00 `Asia/Manila` reset, per-device soft session-window accounting (`GAP`/`TAIL`), throttled SQLite persistence, and fail-closed `NXDOMAIN` on DO errors.
+  - `QuotaDO` (SQLite-backed) implementing lazy Monday 00:00 `UTC` reset, per-device soft session-window accounting (`GAP`/`TAIL`), throttled SQLite persistence, and fail-closed `NXDOMAIN` on DO errors.
   - `wrangler.toml` configured for Cloudflare Workers free tier (SQLite DO migration, no query logging).
   - Worker + DO integration tests (`@cloudflare/vitest-pool-workers` or Node Vitest fallback) covering auth, probe queries, passthrough, quota accumulation across multiple devices, exhaustion -> `NXDOMAIN`, Monday reset, and DO failure -> fail-closed.
 - **Exit Criteria:** All unit + integration tests pass; local `wrangler dev` serves live DoH queries cleanly.
@@ -127,7 +127,7 @@
 - **Exit Criteria:** All tests green, `v0.1.0` tagged, ready to deploy and release.
 
 ### Milestone 4 — Post-Deploy Observation & Tuning (`v0.1.x`)
-- **Goal:** Validate real-world accuracy and Cloudflare free-tier headroom across all 4 devices for one full week.
+- **Goal:** Validate real-world accuracy and Cloudflare free-tier headroom across multiple devices for one full week.
 - **Deliverables:**
   - Monitor daily Cloudflare Worker request count vs. 100k/day free limit.
   - Observe real X & Reddit DNS refresh behavior under 60s TTL; tune `gapSeconds` / `tailSeconds` in `packages/config` if needed.

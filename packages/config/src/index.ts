@@ -3,7 +3,7 @@
  *
  * Responsibility:
  * - Typed schema for quota buckets, tracked domains (exact apex + subdomain
- *   suffix matching), weekly quota limits, timezone (`Asia/Manila`), and soft
+ *   suffix matching), weekly quota limits, timezone (`UTC`), and soft
  *   session-window tuning (`gapSeconds` / `tailSeconds`).
  * - Pure, runtime-agnostic helpers for domain matching and Monday 00:00
  *   timezone reset calculation.
@@ -81,9 +81,9 @@ export class ConfigValidationError extends Error {
 /** Maximum TTL accepted in config: signed 31-bit DNS TTL ceiling. */
 const MAX_TTL_SECONDS = 2_147_483_647;
 
-/** Default initial configuration (Asia/Manila, 4h/week shared social quota). */
+/** Default initial configuration (UTC, 4h/week shared social quota). */
 export const DEFAULT_CONFIG: VivereConfig = {
-  timezone: "Asia/Manila",
+  timezone: "UTC",
   upstreamDohUrl: "https://1.1.1.1/dns-query",
   trackedPositiveTtlSeconds: 60,
   blockedNegativeTtlSeconds: 45,

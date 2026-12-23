@@ -9,7 +9,7 @@ battery drain.
 - **Zero-app client:** Configure Chrome once on each device with a per-device
   DoH URL. Android Private DNS is turned off so Chrome is the only resolver.
 - **Shared weekly quota:** All devices share one 4-hour/week `social` bucket,
-  resetting every **Monday at 00:00 `Asia/Manila`**.
+  resetting every **Monday at 00:00 `UTC`**.
 - **Blind quota:** There is no dashboard, CLI, or admin UI. You never see
   remaining time, so you cannot optimize or burn it deliberately.
 - **Cloudflare free tier:** Designed to stay well inside 100,000 Worker
@@ -52,7 +52,7 @@ Edit `DEFAULT_CONFIG`, commit, and redeploy:
 
 ```ts
 export const DEFAULT_CONFIG: VivereConfig = {
-  timezone: "Asia/Manila",
+  timezone: "UTC",
   upstreamDohUrl: "https://1.1.1.1/dns-query",
   trackedPositiveTtlSeconds: 60,
   blockedNegativeTtlSeconds: 45,
@@ -134,7 +134,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 Generate one token per device, then build a JSON object such as:
 
 ```json
-{"laptop":"<64-hex-token>","pc":"<64-hex-token>","phone1":"<64-hex-token>","phone2":"<64-hex-token>"}
+{"device1":"<64-hex-token>","device2":"<64-hex-token>"}
 ```
 
 Set it as a Worker secret (Wrangler prompts for the value; paste the whole JSON
@@ -148,7 +148,7 @@ For local development only, you can instead put the same value in
 `packages/worker/.dev.vars` (ignored by Git):
 
 ```
-DEVICE_TOKENS={"laptop":"<64-hex-token>"}
+DEVICE_TOKENS={"device1":"<64-hex-token>"}
 ```
 
 Never commit real tokens or a `.dev.vars` file.
@@ -205,7 +205,7 @@ Known behavior:
   design to keep request and Durable Object usage low.
 - **No remaining quota display:** Quota is intentionally hidden; the only
   signal is that X/Reddit stop resolving once exhausted, and start working
-  again after Monday 00:00 `Asia/Manila`.
+  again after Monday 00:00 `UTC`.
 - **Outage / limit exhaustion:** If the Worker is unreachable, exceeds the
   free-tier daily limit, or DNS fails, Chrome's custom Secure DNS fails
   closed globally (all sites) until the Worker recovers or you manually
