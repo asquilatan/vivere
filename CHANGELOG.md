@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Config:** Added TikTok domains (`tiktok.com`, `tiktokv.com`,
+  `tiktokcdn.com`, `tiktokcdn-us.com`, `musical.ly`) to the default `social`
+  bucket alongside X and Reddit, with apex/subdomain and suffix-boundary test
+  coverage.
+
+### Fixed
+
+- **Repository hygiene:** Ignored the machine-local `.codegraph/` directory
+  entirely and removed the tracked `.codegraph/.gitignore` artifact.
+
 ## [0.1.0] - 2026-12-24
 
 First release: a zero-app Cloudflare Workers DoH screentime limiter for X and

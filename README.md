@@ -2,7 +2,7 @@
 
 Vivere is a personal, single-user screentime limiter built as a Cloudflare
 Workers DNS-over-HTTPS (DoH) resolver. It enforces a shared weekly time quota
-for tracked sites (initially **X** and **Reddit**) across all of your devices
+for tracked sites (initially **X**, **Reddit**, and **TikTok**) across all of your devices
 using **Chrome's built-in Secure DNS** — no companion app, no VPN, no extra
 battery drain.
 
@@ -75,6 +75,11 @@ export const DEFAULT_CONFIG: VivereConfig = {
         "redditmedia.com",
         "redditstatic.com",
         "redditinc.com",
+        "tiktok.com",
+        "tiktokv.com",
+        "tiktokcdn.com",
+        "tiktokcdn-us.com",
+        "musical.ly",
       ],
     },
   ],
@@ -204,7 +209,7 @@ Known behavior:
   windows per device; accuracy is approximately ±1–3 minutes per session by
   design to keep request and Durable Object usage low.
 - **No remaining quota display:** Quota is intentionally hidden; the only
-  signal is that X/Reddit stop resolving once exhausted, and start working
+  signal is that X/Reddit/TikTok stop resolving once exhausted, and start working
   again after Monday 00:00 `UTC`.
 - **Outage / limit exhaustion:** If the Worker is unreachable, exceeds the
   free-tier daily limit, or DNS fails, Chrome's custom Secure DNS fails

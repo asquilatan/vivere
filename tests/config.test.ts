@@ -42,12 +42,16 @@ describe("matchBucket", () => {
   it("matches exact apex domains", () => {
     expect(matchBucket("x.com", DEFAULT_CONFIG)?.id).toBe("social");
     expect(matchBucket("reddit.com", DEFAULT_CONFIG)?.id).toBe("social");
+    expect(matchBucket("tiktok.com", DEFAULT_CONFIG)?.id).toBe("social");
     expect(matchBucket("t.co", DEFAULT_CONFIG)?.id).toBe("social");
   });
 
   it("matches strict subdomains and nested subdomains", () => {
     expect(matchBucket("api.x.com", DEFAULT_CONFIG)?.id).toBe("social");
     expect(matchBucket("a.b.c.reddit.com", DEFAULT_CONFIG)?.id).toBe("social");
+    expect(matchBucket("www.tiktok.com", DEFAULT_CONFIG)?.id).toBe("social");
+    expect(matchBucket("vm.tiktok.com", DEFAULT_CONFIG)?.id).toBe("social");
+    expect(matchBucket("p16-sign.tiktokcdn.com", DEFAULT_CONFIG)?.id).toBe("social");
     expect(matchBucket("www.redd.it", DEFAULT_CONFIG)?.id).toBe("social");
   });
 
@@ -61,6 +65,7 @@ describe("matchBucket", () => {
     expect(matchBucket("myx.com", DEFAULT_CONFIG)).toBeNull();
     expect(matchBucket("x.com.evil.example", DEFAULT_CONFIG)).toBeNull();
     expect(matchBucket("notreddit.com", DEFAULT_CONFIG)).toBeNull();
+    expect(matchBucket("nottiktok.com", DEFAULT_CONFIG)).toBeNull();
     expect(matchBucket("xcom", DEFAULT_CONFIG)).toBeNull();
   });
 
@@ -107,6 +112,7 @@ describe("validateConfig", () => {
     expect(social.session).toEqual({ gapSeconds: 150, tailSeconds: 45 });
     expect(social.domains).toContain("x.com");
     expect(social.domains).toContain("reddit.com");
+    expect(social.domains).toContain("tiktok.com");
   });
 
   it("accepts a custom valid configuration", () => {

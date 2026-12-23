@@ -38,7 +38,7 @@
 - **FR-1 (RFC 8484 DoH Resolver):** The Worker must serve DNS-over-HTTPS supporting both `GET ?dns=<base64url>` and `POST` (`application/dns-message`), forwarding all record types (including `A`, `AAAA`, `HTTPS`/`SVCB` type 65, and EDNS0) to an upstream DoH resolver (e.g., Cloudflare `1.1.1.1`).
 - **FR-2 (Chrome Setup Probe Support):** The Worker must respond with valid upstream DNS answers for arbitrary/probe hostnames so Chrome's custom DoH validation passes on both Windows and Android.
 - **FR-3 (Per-Device Token Auth):** Requests must include a valid 256-bit secret token in the URL path (`/t/<token>/dns-query`), verified with constant-time comparison against Cloudflare Worker secrets. Requests with missing or invalid tokens return `404` immediately without touching storage or upstream DNS.
-- **FR-4 (Domain Matching & Config-as-Code):** Tracked sites and quota buckets are defined in a typed config file in the monorepo. Initial bucket: `social` = **4 hours (14,400 s)/week** covering X (`x.com`, `twitter.com`, `*.twimg.com`, `t.co`, etc.) and Reddit (`reddit.com`, `*.reddit.com`, `*.redd.it`, `*.redditmedia.com`, `*.redditstatic.com`, etc.).
+- **FR-4 (Domain Matching & Config-as-Code):** Tracked sites and quota buckets are defined in a typed config file in the monorepo. Initial bucket: `social` = **4 hours (14,400 s)/week** covering X (`x.com`, `twitter.com`, `*.twimg.com`, `t.co`, etc.), Reddit (`reddit.com`, `*.reddit.com`, `*.redd.it`, `*.redditmedia.com`, `*.redditstatic.com`, etc.), and TikTok (`tiktok.com`, `tiktokv.com`, `tiktokcdn.com`, `tiktokcdn-us.com`, `musical.ly`).
 - **FR-5 (Untracked Passthrough):** Queries for domains outside any configured bucket must proxy straight to upstream DNS without invoking quota storage, preserving upstream TTLs.
 - **FR-6 (Soft Session-Window Time Accounting):**
   - Tracked-domain queries are forwarded to a single strongly-consistent quota store (`QuotaDO`).
@@ -100,7 +100,7 @@
 ### Milestone 1 — Core Domain Config & DNS Wire Protocol (`packages/config`, `packages/dns`)
 - **Goal:** Build and thoroughly test all pure, runtime-agnostic logic before wiring Cloudflare Workers.
 - **Deliverables:**
-  - `packages/config`: typed schema for buckets, domains (exact + wildcard suffix matching), weekly quota, `UTC` Monday 00:00 reset calculation, `gapSeconds`/`tailSeconds`, and initial `social` bucket (X + Reddit).
+  - `packages/config`: typed schema for buckets, domains (exact + wildcard suffix matching), weekly quota, `UTC` Monday 00:00 reset calculation, `gapSeconds`/`tailSeconds`, and initial `social` bucket (X + Reddit + TikTok).
   - `packages/dns`: RFC 8484 query decoding (GET base64url + POST binary), QNAME extraction, positive TTL capping/rewriting, and synthetic `NXDOMAIN` + short-TTL SOA response builder.
   - Comprehensive unit tests covering edge cases (case-insensitivity, trailing dots, subdomains, type 65 HTTPS/SVCB, EDNS0, Monday boundary & timezone math, malformed packets).
   - Thorough JSDoc + inline invariant comments.
