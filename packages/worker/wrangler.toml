@@ -1,0 +1,29 @@
+# Vivere Cloudflare Worker configuration (Milestone 2).
+#
+# Secrets (set with `wrangler secret put DEVICE_TOKENS`):
+#   DEVICE_TOKENS must be a JSON object mapping a device ID to a 256-bit
+#   secret token string, for example:
+#     {"laptop":"<64-hex-or-43-char-base64url>","pc":"...","phone1":"...","phone2":"..."}
+#   Tokens are never logged and are checked with constant-time comparison.
+#
+# Privacy (NFR-3): observability/logging is disabled so queried domains,
+# tokens, URLs, and quota state are never exported to Cloudflare Logs/Logpush.
+
+name = "vivere"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# Single global SQLite-backed Durable Object binding for shared quota state.
+[[durable_objects.bindings]]
+name = "QUOTA_DO"
+class_name = "QuotaDO"
+
+# SQLite-backed Durable Object migration (required on Workers free tier).
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["QuotaDO"]
+
+# Keep Workers Logs/observability disabled (zero query logging).
+[observability]
+enabled = false
